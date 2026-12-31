@@ -21,6 +21,7 @@ try:
 
     while menu.run_menu():
         try:
+            pause.new_game()  # каждая игра начинается с чистого листа
             game.main()
             break
         except pause.ToMenu:

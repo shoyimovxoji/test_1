@@ -64,20 +64,30 @@ def zoom_camera(modules):
             if hasattr(mod, name):
                 setattr(mod, name, value)
 
-    set_mode, flip = pygame.display.set_mode, pygame.display.flip
+    def on():
+        """Включает отдалённую камеру на время игры."""
+        d = pygame.display
+        state["old"] = d.set_mode, d.flip, d.get_surface
+        set_mode, flip = d.set_mode, d.flip
 
-    def new_set_mode(*args, **kwargs):
-        state["window"] = set_mode(window_size)
-        state["canvas"] = pygame.Surface((w, h)).convert()
-        return state["canvas"]
+        def new_set_mode(*args, **kwargs):
+            state["window"] = set_mode(window_size)
+            state["canvas"] = pygame.Surface((w, h)).convert()
+            return state["canvas"]
 
-    def new_flip():
-        pygame.transform.smoothscale(state["canvas"], window_size, state["window"])
-        flip()
+        def new_flip():
+            pygame.transform.smoothscale(state["canvas"], window_size, state["window"])
+            flip()
 
-    pygame.display.set_mode = new_set_mode
-    pygame.display.flip = new_flip
-    pygame.display.get_surface = lambda: state["canvas"]
+        d.set_mode, d.flip = new_set_mode, new_flip
+        d.get_surface = lambda: state["canvas"]
+
+    def off():
+        """Возвращает обычный экран для главного меню."""
+        d = pygame.display
+        d.set_mode, d.flip, d.get_surface = state["old"]
+
+    state["on"], state["off"] = on, off
 
 
 def scatter_grass(world, rng):
@@ -139,6 +149,7 @@ def apply_patches():
         import hero_look  # noqa: F401
 
     T = game.T
+    base_w, base_h = main.MAP_W, main.MAP_H  # исходный размер, до увеличения
     old_init = game.Game.__init__
     old_dialog = game.Game.dialog
     old_npcs = game.make_npcs
@@ -178,7 +189,11 @@ def apply_patches():
                 village.fence(world, walls, x, a, x, b)
 
     def big_world():
-        w, h = int(main.MAP_W * K), int(main.MAP_H * K)
+        # от прошлой партии не должно ничего остаться
+        gardens.clear()
+        crops.clear()
+        village.chimneys.clear()
+        w, h = int(base_w * K), int(base_h * K)
         for mod in (game, main, rpg):
             mod.MAP_W, mod.MAP_H = w, h
         rng = random.Random(7)
@@ -333,7 +348,11 @@ def apply_patches():
 
 def patched_main(*args, **kwargs):
     apply_patches()
-    return original_main(*args, **kwargs)
+    state["on"]()
+    try:
+        return original_main(*args, **kwargs)
+    finally:
+        state["off"]()
 
 
 if __name__ == "__main__":
